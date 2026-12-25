@@ -1,0 +1,6 @@
+{
+  "name": "SnapComel",
+  "description": "Studio photobooth Pastel Y2K dengan kamera langsung, strip 3-4 gambar, jurulatih pose AI, gaya semula potret AI, pelekat, coretan, flipbook GIF, dan galeri setempat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

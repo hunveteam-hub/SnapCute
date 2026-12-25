@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">SnapComel</string>
+    <string name="nav_lobby">Lobby</string>
+    <string name="nav_booth">Camera</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_camera_preview">Live camera preview</string>
+    <string name="cd_switch_camera">Switch front or rear camera</string>
+    <string name="cd_toggle_flash">Toggle pastel ring light flash</string>
+    <string name="cd_shutter">Capture photo strip</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_pose_ai">AI smart pose suggestions</string>
+    <string name="cd_hero_banner">SnapComel Pastel Y2K photobooth illustration</string>
+    <string name="cd_empty_gallery">Empty pastel Y2K photo album illustration</string>
+    <string name="cd_saved_strip">Saved photo strip preview</string>
+</resources>

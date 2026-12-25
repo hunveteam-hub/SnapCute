@@ -1,0 +1,214 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[A-Z2-9]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function roomPath(roomCode) {
+      return /databases/$(database)/documents/boothRooms/$(roomCode);
+    }
+
+    function isMemberInRoomDoc(roomData) {
+      return roomData != null &&
+             roomData.memberUids is list &&
+             request.auth.uid in roomData.memberUids;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidBoothRoom(data, roomCode) {
+      return data.keys().hasAll([
+               'code', 'hostUid', 'hostName', 'eventTitle', 'status',
+               'layoutId', 'groupModeId', 'countdownSeconds', 'shotCount',
+               'roundNumber', 'memberUids', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'code', 'hostUid', 'hostName', 'eventTitle', 'status',
+               'layoutId', 'groupModeId', 'countdownSeconds', 'shotCount',
+               'roundNumber', 'memberUids', 'startTriggerAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.code is string && data.code == roomCode && isValidRoomCode(data.code) &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 50 &&
+             data.eventTitle is string && data.eventTitle.size() <= 60 &&
+             data.status in ['WAITING', 'COUNTDOWN', 'CAPTURING', 'FINISHED'] &&
+             data.layoutId in ['strip_3', 'strip_4', 'grid_2x2'] &&
+             data.groupModeId in ['solo', 'duo', 'squad', 'party'] &&
+             data.countdownSeconds is int && data.countdownSeconds >= 3 && data.countdownSeconds <= 15 &&
+             data.shotCount is int && data.shotCount >= 3 && data.shotCount <= 4 &&
+             data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 1000 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 12 &&
+             data.memberUids[0] is string &&
+             data.hostUid in data.memberUids &&
+             (!('startTriggerAt' in data) || isValidTimestamp(data.startTriggerAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidParticipant(data, participantUid) {
+      return data.keys().hasAll([
+               'userId', 'displayName', 'role', 'ready',
+               'shotsCompleted', 'joinedAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'displayName', 'role', 'ready',
+               'shotsCompleted', 'joinedAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == participantUid && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.role in ['HOST', 'CLIENT'] &&
+             data.ready is bool &&
+             data.shotsCompleted is int && data.shotsCompleted >= 0 && data.shotsCompleted <= 4 &&
+             isValidTimestamp(data.joinedAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- BOOTH ROOMS ---
+    match /boothRooms/{roomCode} {
+      // Exact room lookup by authenticated user who knows the 6-char special code (no PII in doc)
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+
+      // List queries must explicitly filter by membership (whereArrayContains("memberUids", uid))
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      // CREATE: Host creates a new room with initial WAITING status and only themselves in memberUids
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidBoothRoom(incoming(), roomCode) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().roundNumber == 0 &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       !('startTriggerAt' in incoming());
+
+      // UPDATE: Action-based transitions with validation helper wrapping all branches
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidBoothRoom(incoming(), roomCode) &&
+                       existing().status != 'FINISHED' &&
+                       incoming().code == existing().code &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Host updates room setup, triggers synchronized start, or finishes room
+                         (
+                           request.auth.uid == existing().hostUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'hostName', 'eventTitle', 'status', 'layoutId', 'groupModeId',
+                             'countdownSeconds', 'shotCount', 'roundNumber', 'startTriggerAt',
+                             'memberUids', 'updatedAt'
+                           ]) &&
+                           incoming().hostUid in incoming().memberUids &&
+                           incoming().roundNumber >= existing().roundNumber &&
+                           incoming().roundNumber <= existing().roundNumber + 1
+                         ) ||
+                         // Action 2: Client joins WAITING room by adding ONLY their own UID
+                         (
+                           existing().status == 'WAITING' &&
+                           existing().memberUids.size() < 12 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           incoming().memberUids.removeAll(existing().memberUids).size() == 1 &&
+                           existing().memberUids.removeAll(incoming().memberUids).size() == 0 &&
+                           incoming().memberUids.removeAll(existing().memberUids)[0] == request.auth.uid
+                         ) ||
+                         // Action 3: Non-host client leaves room by removing ONLY their own UID
+                         (
+                           request.auth.uid != existing().hostUid &&
+                           request.auth.uid in existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                           incoming().memberUids.removeAll(existing().memberUids).size() == 0 &&
+                           existing().memberUids.removeAll(incoming().memberUids).size() == 1 &&
+                           existing().memberUids.removeAll(incoming().memberUids)[0] == request.auth.uid
+                         )
+                       );
+
+      // DELETE: Only the room host may delete the room document
+      allow delete: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       existing().hostUid == request.auth.uid;
+
+      // --- PARTICIPANTS SUBCOLLECTION ---
+      match /participants/{participantUid} {
+        // Only authenticated members of the parent room may view participant entries
+        allow get: if isSignedIn() &&
+                      isValidRoomCode(roomCode) &&
+                      isValidId(participantUid) &&
+                      exists(roomPath(roomCode)) &&
+                      isMemberInRoomDoc(get(roomPath(roomCode)).data);
+
+        allow list: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       exists(roomPath(roomCode)) &&
+                       isMemberInRoomDoc(get(roomPath(roomCode)).data);
+
+        // CREATE: User creates only their own participant entry inside a room they are atomically joining/hosting
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(participantUid) &&
+                         request.auth.uid == participantUid &&
+                         isValidParticipant(incoming(), participantUid) &&
+                         incoming().shotsCompleted == 0 &&
+                         existsAfter(roomPath(roomCode)) &&
+                         isMemberInRoomDoc(getAfter(roomPath(roomCode)).data) &&
+                         (
+                           (incoming().role == 'HOST' && getAfter(roomPath(roomCode)).data.hostUid == request.auth.uid) ||
+                           (incoming().role == 'CLIENT' && getAfter(roomPath(roomCode)).data.hostUid != request.auth.uid)
+                         );
+
+        // UPDATE: User updates only their own mutable fields (ready, shotsCompleted, displayName, updatedAt)
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(participantUid) &&
+                         request.auth.uid == participantUid &&
+                         isValidParticipant(incoming(), participantUid) &&
+                         incoming().userId == existing().userId &&
+                         incoming().role == existing().role &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'ready', 'shotsCompleted', 'updatedAt'
+                         ]) &&
+                         exists(roomPath(roomCode)) &&
+                         get(roomPath(roomCode)).data.status != 'FINISHED' &&
+                         isMemberInRoomDoc(get(roomPath(roomCode)).data);
+
+        // DELETE: Participant can remove themselves, or Host can clean up their room
+        allow delete: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(participantUid) &&
+                         (
+                           request.auth.uid == participantUid ||
+                           (exists(roomPath(roomCode)) && get(roomPath(roomCode)).data.hostUid == request.auth.uid)
+                         );
+      }
+    }
+  }
+}

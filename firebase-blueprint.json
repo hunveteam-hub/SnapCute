@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "BoothRoom": {
+      "title": "BoothRoom",
+      "description": "A synchronized multi-device photobooth party room identified by a 6-character special code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric room code excluding ambiguous characters (0, O, 1, I)."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room host/server who controls countdown and start."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Public display name of the room host (no email/PII)."
+        },
+        "eventTitle": {
+          "type": "string",
+          "description": "Optional party or event caption shared across devices."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "COUNTDOWN", "CAPTURING", "FINISHED"],
+          "description": "Current synchronized room lifecycle status."
+        },
+        "layoutId": {
+          "type": "string",
+          "enum": ["strip_3", "strip_4", "grid_2x2"],
+          "description": "Selected photobooth strip layout ID."
+        },
+        "groupModeId": {
+          "type": "string",
+          "enum": ["solo", "duo", "squad", "party"],
+          "description": "Selected group framing mode ID."
+        },
+        "countdownSeconds": {
+          "type": "integer",
+          "description": "Countdown timer duration in seconds (3 to 15)."
+        },
+        "shotCount": {
+          "type": "integer",
+          "description": "Number of shots in the session (3 or 4)."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Incremented each time the host triggers a synchronized shoot together."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (max 12) of authenticated participant UIDs currently in the room."
+        },
+        "startTriggerAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp written via FieldValue.serverTimestamp() when the host triggers a synchronized start."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "code",
+        "hostUid",
+        "hostName",
+        "eventTitle",
+        "status",
+        "layoutId",
+        "groupModeId",
+        "countdownSeconds",
+        "shotCount",
+        "roundNumber",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomParticipant": {
+      "title": "RoomParticipant",
+      "description": "A participant connected to a BoothRoom.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown in the room roster (no email/PII)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["HOST", "CLIENT"],
+          "description": "Immutable role within the room."
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether the participant is ready for the synchronized shoot."
+        },
+        "shotsCompleted": {
+          "type": "integer",
+          "description": "How many shots this device has completed in the current round (0 to 4)."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable join timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "role",
+        "ready",
+        "shotsCompleted",
+        "joinedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/boothRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/BoothRoom" },
+      "description": "Active and completed synchronized photobooth rooms keyed by 6-char room code."
+    },
+    "/boothRooms/{roomCode}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/RoomParticipant" },
+      "description": "Connected host and client devices inside a booth room."
+    }
+  }
+}

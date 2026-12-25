@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">SnapComel</string>
+    <string name="nav_lobby">Lobi</string>
+    <string name="nav_booth">Kamera</string>
+    <string name="nav_gallery">Galeri</string>
+    <string name="nav_settings">Tetapan</string>
+    <string name="cd_camera_preview">Pratonton kamera langsung</string>
+    <string name="cd_switch_camera">Tukar kamera depan atau belakang</string>
+    <string name="cd_toggle_flash">Togol lampu kilat skrin pastel</string>
+    <string name="cd_shutter">Ambil gambar strip</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_pose_ai">Cadangan pose pintar AI</string>
+    <string name="cd_hero_banner">Ilustrasi kiosk photobooth Pastel Y2K SnapComel</string>
+    <string name="cd_empty_gallery">Ilustrasi album foto kosong Pastel Y2K</string>
+    <string name="cd_saved_strip">Pratonton strip foto yang disimpan</string>
+</resources>
